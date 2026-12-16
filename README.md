@@ -21,6 +21,10 @@ See what is eating your disk space, then get rid of it. A small Windows app writ
 - **Explorer context menu** entry "Show size" (optional)
 - **6 languages**: English, Deutsch, Français, Español, Türkçe, Русский. Detected from Windows, changeable in the settings
 
+## Download
+
+Get `yarc.exe` from the [latest release](https://github.com/M4XL1M1T/YARC-Yet-Another-Rust-Cleaner/releases/latest) and run it. No installation needed. The file is not code signed, so Windows may show a SmartScreen warning.
+
 ## Build
 
 You need Windows and [Rust](https://rustup.rs) with the MSVC toolchain.
@@ -62,3 +66,7 @@ cargo test
 | `assets/` | Icon and the script that draws it |
 
 Built with [egui](https://github.com/emilk/egui).
+
+## License
+
+[MIT](LICENSE)
