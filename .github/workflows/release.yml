@@ -28,6 +28,8 @@ jobs:
 
           Windows may show a SmartScreen warning because the file is not code signed. Click "More info" and then "Run anyway".
 
+          **Since v0.2.0, deleting is permanent by default and skips the Recycle Bin.** You can pick a Recycle Bin method each time you delete, or change the default in the settings.
+
           The turbo scan is experimental.
           NOTES
           gh release create "$GITHUB_REF_NAME" target/release/yarc.exe \

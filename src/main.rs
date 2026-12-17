@@ -4,6 +4,7 @@
 use eframe::egui;
 
 mod extras;
+mod fastbin;
 mod i18n;
 mod mft;
 mod system;
@@ -384,13 +385,14 @@ fn recycle(_paths: &[PathBuf]) -> Result<(), String> {
     Err("nur unter Windows".into())
 }
 
-fn move_to_recycle_bin(paths: Vec<PathBuf>, tx: Sender<Msg>) {
+fn move_to_recycle_bin(paths: Vec<PathBuf>, method: fastbin::Method, tx: Sender<Msg>) {
     thread::spawn(move || {
         let what = match paths.as_slice() {
             [one] => one.display().to_string(),
             many => crate::i18n::tf("{} Einträge", &[&many.len()]),
         };
-        let text = match recycle(&paths) {
+        let text = match fastbin::delete(&paths, method) {
+            Ok(()) if method == fastbin::Method::Direct => crate::i18n::tf("Endgültig gelöscht: {}", &[&what]),
             Ok(()) => crate::i18n::tf("In den Papierkorb verschoben: {}", &[&what]),
             Err(e) => crate::i18n::tf("Nicht (vollständig) gelöscht, {}: {}", &[&what, &e]),
         };
@@ -500,6 +502,8 @@ struct App {
     status: String,
     notice: String,
     pending_trash: Vec<PathBuf>,
+    /// Method shown in the confirmation dialog, starts as the saved default.
+    trash_method: fastbin::Method,
 
     tab: Tab,
     sort_key: SortKey,
@@ -542,6 +546,7 @@ impl App {
             status: String::new(),
             notice: String::new(),
             pending_trash: Vec::new(),
+            trash_method: fastbin::Method::Direct,
             tab: Tab::Folders,
             sort_key: SortKey::Size,
             sort_asc: false,
@@ -971,7 +976,7 @@ fn trash_button(ui: &mut egui::Ui, row: &egui::Response, visible: bool) -> bool 
         }
         paint_trash_icon(ui.painter(), rect.center(), if hot { RED } else { DIM });
     }
-    response.on_hover_text(crate::i18n::t("In den Papierkorb (Entf)")).clicked()
+    response.on_hover_text(crate::i18n::t("Löschen (Entf)")).clicked()
 }
 
 /// Right edges of the numeric columns, shared by the header and the rows.
@@ -1223,7 +1228,7 @@ fn row_menu(ui: &mut egui::Ui, path: &Path, is_dir: bool, actions: &mut Vec<Acti
         ui.close();
     }
     ui.separator();
-    if ui.button(crate::i18n::t("In den Papierkorb verschieben ...")).clicked() {
+    if ui.button(crate::i18n::t("Löschen ...")).clicked() {
         actions.push(Action::Trash(vec![path.to_path_buf()]));
         ui.close();
     }
@@ -1461,7 +1466,7 @@ impl eframe::App for App {
             if !self.selected.is_empty() {
                 ui.horizontal(|ui| {
                     ui.colored_label(ACCENT, crate::i18n::tf("{} ausgewählt", &[&self.selected.len()]));
-                    if ui.button(crate::i18n::t("In den Papierkorb (Entf)")).clicked() {
+                    if ui.button(crate::i18n::t("Löschen (Entf)")).clicked() {
                         actions.push(Action::Trash(self.selected.iter().cloned().collect()));
                     }
                     if ui.button(crate::i18n::t("Auswahl aufheben")).clicked() {
@@ -1640,22 +1645,35 @@ impl eframe::App for App {
         let mut confirm_trash = false;
         let mut cancel_trash = false;
         if !self.pending_trash.is_empty() {
-            egui::Window::new(crate::i18n::t("In den Papierkorb verschieben?"))
+            egui::Window::new(crate::i18n::t("Löschen?"))
+                .id(egui::Id::unique("confirm delete"))
                 .collapsible(false)
                 .resizable(false)
                 .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
                 .show(&ctx, |ui| {
-                    for path in self.pending_trash.iter().take(8) {
+                    for path in self.pending_trash.iter().take(5) {
                         ui.label(path.display().to_string());
                     }
-                    if self.pending_trash.len() > 8 {
-                        ui.label(crate::i18n::tf("... und {} weitere", &[&(self.pending_trash.len() - 8)]));
+                    if self.pending_trash.len() > 5 {
+                        ui.label(crate::i18n::tf("... und {} weitere", &[&(self.pending_trash.len() - 5)]));
                     }
-                    ui.add_space(6.0);
-                    ui.label(egui::RichText::new(crate::i18n::t("Der Platz wird erst frei, wenn der Papierkorb geleert wird.")).color(DIM));
-                    ui.add_space(6.0);
+                    ui.add_space(8.0);
                     ui.horizontal(|ui| {
-                        if ui.button(crate::i18n::t("Verschieben (Enter)")).clicked() {
+                        for method in fastbin::Method::ALL {
+                            let button = egui::Button::new(method.name()).selected(self.trash_method == method);
+                            if ui.add(button).on_hover_text(method.hint()).clicked() {
+                                self.trash_method = method;
+                            }
+                        }
+                    });
+                    ui.add_space(8.0);
+                    let direct = self.trash_method == fastbin::Method::Direct;
+                    ui.horizontal(|ui| {
+                        let mut label = egui::RichText::new(crate::i18n::t("Löschen (Enter)"));
+                        if direct {
+                            label = label.color(RED);
+                        }
+                        if ui.button(label).clicked() {
                             confirm_trash = true;
                         }
                         if ui.button(crate::i18n::t("Abbrechen (Esc)")).clicked() {
@@ -1678,8 +1696,8 @@ impl eframe::App for App {
             let paths = std::mem::take(&mut self.pending_trash);
             self.selected.clear();
             self.busy = true;
-            self.notice = crate::i18n::t("Verschiebe in den Papierkorb ...").into();
-            move_to_recycle_bin(paths, self.tx.clone());
+            self.notice = crate::i18n::t(if self.trash_method == fastbin::Method::Direct { "Lösche ..." } else { "Verschiebe in den Papierkorb ..." }).into();
+            move_to_recycle_bin(paths, self.trash_method, self.tx.clone());
         }
 
         self.bin.dialog(&ctx);
@@ -1786,6 +1804,7 @@ impl eframe::App for App {
                 Action::Copy(text) => ctx.copy_text(text),
                 Action::Trash(paths) => {
                     if !self.busy {
+                        self.trash_method = fastbin::Method::saved();
                         self.pending_trash = paths
                             .iter()
                             .filter_map(|p| std::path::absolute(p).ok())

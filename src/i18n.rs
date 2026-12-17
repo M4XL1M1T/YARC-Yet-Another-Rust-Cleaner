@@ -118,22 +118,54 @@ fn apply(code: &str) {
     }
 }
 
+/// A value from yarc.ini.
+pub fn setting(key: &str) -> Option<String> {
+    let text = fs::read_to_string(config_file()?).ok()?;
+    text.lines().find_map(|l| {
+        let (k, value) = l.split_once('=')?;
+        (k.trim() == key).then(|| value.trim().to_string())
+    })
+}
+
+/// Changes one value in yarc.ini and keeps the others.
+pub fn save_setting(key: &str, value: &str) -> std::io::Result<()> {
+    let Some(file) = config_file() else { return Ok(()) };
+    let old = fs::read_to_string(&file).unwrap_or_default();
+    let mut text: String = old
+        .lines()
+        .filter(|l| l.split_once('=').map_or(true, |(k, _)| k.trim() != key))
+        .map(|l| format!("{l}\n"))
+        .collect();
+    text.push_str(&format!("{key}={value}\n"));
+    fs::write(file, text)
+}
+
 pub fn load() {
-    let text = config_file().and_then(|f| fs::read_to_string(f).ok()).unwrap_or_default();
-    let code = text.lines().find_map(|l| l.trim().strip_prefix("language=")).unwrap_or("auto");
-    apply(code.trim());
+    apply(setting("language").as_deref().unwrap_or("auto"));
 }
 
 /// Switches the language ("auto" or a code from LANGUAGES) and remembers it.
 pub fn choose(code: &str) -> std::io::Result<()> {
     apply(code);
-    match config_file() {
-        Some(file) => fs::write(file, format!("language={code}\n")),
-        None => Ok(()),
-    }
+    save_setting("language", code)
 }
 
 pub const TABLE: &[(&str, [&str; 5])] = &[
+    ("Löschen?", ["Delete?", "Supprimer ?", "¿Borrar?", "Silinsin mi?", "Удалить?"]),
+    ("Löschen (Enter)", ["Delete (Enter)", "Supprimer (Entrée)", "Borrar (Intro)", "Sil (Enter)", "Удалить (Enter)"]),
+    ("Direkt", ["Direct", "Direct", "Directo", "Doğrudan", "Сразу"]),
+    ("Papierkorb (schnell)", ["Recycle Bin (fast)", "Corbeille (rapide)", "Papelera (rápida)", "Geri dönüşüm (hızlı)", "Корзина (быстро)"]),
+    ("Papierkorb", ["Recycle Bin", "Corbeille", "Papelera", "Geri dönüşüm", "Корзина"]),
+    ("Löscht sofort und endgültig, ohne Papierkorb. Kann nicht rückgängig gemacht werden.", ["Deletes right away and permanently, without the Recycle Bin. Cannot be undone.", "Supprime immédiatement et définitivement, sans corbeille. Irréversible.", "Borra al momento y para siempre, sin papelera. No se puede deshacer.", "Geri dönüşüm kutusu olmadan hemen ve kalıcı olarak siler. Geri alınamaz.", "Удаляет сразу и навсегда, без корзины. Отменить нельзя."]),
+    ("Löschen (Entf)", ["Delete (Del)", "Supprimer (Suppr)", "Borrar (Supr)", "Sil (Del)", "Удалить (Del)"]),
+    ("Löschen ...", ["Delete ...", "Supprimer ...", "Borrar ...", "Sil ...", "Удалить ..."]),
+    ("{} löschen", ["Delete {}", "Supprimer {}", "Borrar {}", "{} sil", "Удалить {}"]),
+    ("Lösche ...", ["Deleting ...", "Suppression ...", "Borrando ...", "Siliniyor ...", "Удаление ..."]),
+    ("Endgültig gelöscht: {}", ["Permanently deleted: {}", "Supprimé définitivement : {}", "Eliminado permanentemente: {}", "Kalıcı olarak silindi: {}", "Удалено навсегда: {}"]),
+    ("Löschmethode", ["Delete method", "Méthode de suppression", "Método de borrado", "Silme yöntemi", "Способ удаления"]),
+    ("Vorauswahl beim Löschen. Du kannst sie bei jedem Löschen noch ändern.", ["Preselected when deleting. You can still change it each time.", "Présélectionnée lors de la suppression. Modifiable à chaque fois.", "Preseleccionado al borrar. Puedes cambiarlo cada vez.", "Silerken önceden seçili gelir. Her seferinde değiştirebilirsin.", "Выбран заранее при удалении. Можно менять каждый раз."]),
+    ("Verschiebt Ordner in einem Schritt, ohne vorher alle Dateien zu zählen. Ignoriert das Größenlimit des Papierkorbs. Wo das nicht geht, übernimmt Windows.", ["Moves folders in one step, without counting all files first. Ignores the Recycle Bin size limit. Where that is not possible, Windows takes over.", "Déplace les dossiers en une étape, sans compter les fichiers d'abord. Ignore la limite de taille de la corbeille. Sinon, Windows prend le relais.", "Mueve carpetas en un paso, sin contar antes los archivos. Ignora el límite de tamaño de la papelera. Si no es posible, lo hace Windows.", "Klasörleri önce dosyaları saymadan tek adımda taşır. Kutunun boyut sınırını yok sayar. Mümkün değilse Windows devralır.", "Перемещает папки за один шаг, без подсчёта файлов. Не учитывает лимит размера корзины. Где это невозможно, работает Windows."]),
+    ("Wie im Explorer. Windows geht zuerst alle Dateien durch, bei vielen Dateien dauert das.", ["Like in Explorer. Windows goes through all files first, which takes a while with many files.", "Comme dans l'Explorateur. Windows parcourt d'abord tous les fichiers, c'est long s'il y en a beaucoup.", "Como en el Explorador. Windows recorre primero todos los archivos, con muchos tarda.", "Gezgin'deki gibi. Windows önce tüm dosyaları tarar, çok dosyada uzun sürer.", "Как в Проводнике. Windows сначала перебирает все файлы, при большом количестве это долго."]),
     ("Pfad nicht erlaubt: {}", ["Path not allowed: {}", "Chemin non autorisé : {}", "Ruta no permitida: {}", "Yola izin verilmiyor: {}", "Недопустимый путь: {}"]),
     ("Windows-Fehler 0x{} (Datei evtl. in Benutzung)", ["Windows error 0x{} (file may be in use)", "Erreur Windows 0x{} (fichier peut-être utilisé)", "Error de Windows 0x{} (puede que el archivo esté en uso)", "Windows hatası 0x{} (dosya kullanımda olabilir)", "Ошибка Windows 0x{} (файл, возможно, используется)"]),
     ("Windows-Fehler 0x{}", ["Windows error 0x{}", "Erreur Windows 0x{}", "Error de Windows 0x{}", "Windows hatası 0x{}", "Ошибка Windows 0x{}"]),
@@ -187,10 +219,8 @@ pub const TABLE: &[(&str, [&str; 5])] = &[
     ("Suche", ["Search", "Recherche", "Buscar", "Arama", "Поиск"]),
     ("Strg+Klick: mehrere auswählen", ["Ctrl+click: select several", "Ctrl+clic : sélection multiple", "Ctrl+clic: seleccionar varios", "Ctrl+tık: çoklu seçim", "Ctrl+щелчок: выбрать несколько"]),
     ("Keine Dateien gefunden.", ["No files found.", "Aucun fichier trouvé.", "No se encontraron archivos.", "Dosya bulunamadı.", "Файлы не найдены."]),
-    ("In den Papierkorb verschieben?", ["Move to Recycle Bin?", "Déplacer vers la corbeille ?", "¿Mover a la papelera?", "Geri dönüşüm kutusuna taşınsın mı?", "Переместить в корзину?"]),
     ("... und {} weitere", ["... and {} more", "... et {} autres", "... y {} más", "... ve {} tane daha", "... и ещё {}"]),
     ("Der Platz wird erst frei, wenn der Papierkorb geleert wird.", ["Space is only freed once the Recycle Bin is emptied.", "L'espace n'est libéré qu'une fois la corbeille vidée.", "El espacio solo se libera al vaciar la papelera.", "Alan ancak geri dönüşüm kutusu boşaltılınca açılır.", "Место освободится только после очистки корзины."]),
-    ("Verschieben (Enter)", ["Move (Enter)", "Déplacer (Entrée)", "Mover (Intro)", "Taşı (Enter)", "Переместить (Enter)"]),
     ("Abbrechen (Esc)", ["Cancel (Esc)", "Annuler (Échap)", "Cancelar (Esc)", "İptal (Esc)", "Отмена (Esc)"]),
     ("Verschiebe in den Papierkorb ...", ["Moving to Recycle Bin ...", "Déplacement vers la corbeille ...", "Moviendo a la papelera ...", "Geri dönüşüm kutusuna taşınıyor ...", "Перемещение в корзину ..."]),
     ("Nicht lesbar", ["Not readable", "Illisibles", "No legibles", "Okunamayanlar", "Не прочитано"]),

@@ -447,7 +447,7 @@ pub(super) fn clean_tab(
             .map(|i| i.bytes)
             .sum();
         if !cleaner.checked.is_empty() && !cleaner.running() {
-            let label = crate::i18n::tf("{} in den Papierkorb", &[&human(chosen)]);
+            let label = crate::i18n::tf("{} löschen", &[&human(chosen)]);
             if ui.button(egui::RichText::new(label).color(RED)).clicked() {
                 actions.push(Action::Trash(cleaner.checked.iter().cloned().collect()));
             }

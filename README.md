@@ -14,7 +14,7 @@ See what is eating your disk space, then get rid of it. A small Windows app writ
 - **Largest files** below the current folder
 - **Search** by name or extension, with sizes
 - **Clean up** suggestions: temp files, browser caches, old downloads, Rust `target/` and `node_modules/`
-- **Fast deleting** to the Recycle Bin, including multi selection (`Ctrl`+click, `Del`)
+- **Fast deleting**, including multi selection (`Ctrl`+click, `Del`). Pick the method each time you delete: directly and permanently (default), a fast Recycle Bin that moves a folder in one step, or the normal Windows Recycle Bin
 - **Empty the Recycle Bin** from inside the app
 - **Turbo scan** that reads the NTFS Master File Table directly (experimental, needs admin rights)
 - **Size on disk** mode for compressed, sparse and cloud files
@@ -35,7 +35,7 @@ cd YARC-Yet-Another-Rust-Cleaner
 cargo build --release
 ```
 
-The app is at `target\release\yarc.exe`. It is a single file and needs no installation. The chosen language is stored in a `yarc.ini` next to it.
+The app is at `target\release\yarc.exe`. It is a single file and needs no installation. The chosen language and default delete method are stored in a `yarc.ini` next to it.
 
 You can also open a folder directly:
 
@@ -45,7 +45,8 @@ You can also open a folder directly:
 
 ## Good to know
 
-- Deleting moves items to the Recycle Bin. **Emptying the Recycle Bin is permanent** and affects all drives.
+- **The default delete method is permanent** and skips the Recycle Bin. You can change the default in the settings. **Emptying the Recycle Bin is permanent** and affects all drives.
+- The fast delete method writes Recycle Bin entries itself, in a format Microsoft does not officially document, and does not apply the bin's size limit. It only runs on local NTFS drives and falls back to Windows otherwise.
 - Check the clean up suggestions before you delete them. Old downloads can be important, and a `target/` folder can contain an `.exe` you still use.
 - Without admin rights some system folders cannot be read, so their sizes are missing. The app lists those paths.
 - The turbo scan is read only and still experimental. It is covered by tests against synthetic NTFS images but has seen little testing on real drives. If a number looks off, hit rescan to use the normal scan.

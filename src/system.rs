@@ -218,6 +218,20 @@ impl Settings {
         }
         hint(ui, crate::i18n::t("Rechtsklick auf Ordner oder Laufwerk. Bei Windows 11 unter \"Weitere Optionen anzeigen\". Wenn du die .exe verschiebst, einmal aus- und wieder anhaken."));
 
+        ui.label(crate::i18n::t("Löschmethode"));
+        let saved = fastbin::Method::saved();
+        let mut method = saved;
+        for option in fastbin::Method::ALL {
+            ui.radio_value(&mut method, option, option.name()).on_hover_text(option.hint());
+        }
+        if method != saved {
+            *notice = match i18n::save_setting("delete", method.code()) {
+                Ok(()) => String::new(),
+                Err(e) => e.to_string(),
+            };
+        }
+        hint(ui, crate::i18n::t("Vorauswahl beim Löschen. Du kannst sie bei jedem Löschen noch ändern."));
+
         remeasure
     }
 }
